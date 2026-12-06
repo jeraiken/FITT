@@ -1,4 +1,6 @@
 -- 777 Hub loader (safe to publish on GitHub: contains no hub code)
+-- Deployment: upload THIS file to GitHub. Config.script_id below must match
+-- the dashboard script being served (normal build now, premium build later).
 -- The real hub code lives in the Junkie dashboard as Original Code.
 -- This file only shows the key UI and calls the Junkie public SDK:
 --   Junkie.check_key(key)   -> validate a reusable key
@@ -244,17 +246,18 @@ local rememberButton = make("TextButton", {
     AutoButtonColor = false,
 }, main)
 
-make("TextLabel", {
-    Name = "Hint",
+local discordButton = make("TextButton", {
+    Name = "Discord",
     AnchorPoint = Vector2.new(1, 0),
     Position = UDim2.new(1, 0, 0, 268),
-    Size = UDim2.fromOffset(210, 22),
+    Size = UDim2.fromOffset(230, 22),
     BackgroundTransparency = 1,
     FontFace = Font.fromEnum(Enum.Font.Code),
-    Text = "Premium keys work here too",
-    TextColor3 = SUB_COLOR,
+    Text = "Discord: discord.gg/jEXYKQ3gV7",
+    TextColor3 = ACCENT,
     TextSize = 12,
     TextXAlignment = Enum.TextXAlignment.Right,
+    AutoButtonColor = false,
 }, main)
 
 --// State
@@ -329,6 +332,15 @@ rememberButton.Activated:Connect(function()
     if not rememberOn then clearSavedKey() end
 end)
 
+discordButton.Activated:Connect(function()
+    if type(setclipboard) == "function" then
+        pcall(function() setclipboard("https://discord.gg/jEXYKQ3gV7") end)
+        setStatus("Discord link copied to clipboard.")
+    else
+        setStatus("Discord: discord.gg/jEXYKQ3gV7")
+    end
+end)
+
 -- Drag the window by its frame
 do
     local dragging = false
@@ -376,7 +388,7 @@ local function friendlyError(err)
     return ERROR_TEXT[tostring(err)] or "Key not accepted. Check it and try again."
 end
 
-local function tryLoad()
+local function tryLoad(prechecked)
     if busy or closed then return end
     local key = (keyBox.Text or ""):match("^%s*(.-)%s*$") or ""
     if key == "" then
@@ -390,7 +402,7 @@ local function tryLoad()
         if not Junkie then
             setErrorStatus("Key service is not ready yet.", false)
             proceed = false
-        elseif not ONE_TIME_KEYS then
+        elseif not ONE_TIME_KEYS and not prechecked then
             setStatus("Checking key...")
             local ok, result = pcall(Junkie.check_key, key)
             if not ok then
@@ -492,4 +504,32 @@ task.spawn(function()
     busy = false
     setBusyUI()
     setStatus("Enter your key, or press Get Free Key.")
+
+    -- Auto-enter for any valid saved key: after a server hop the farm resumes
+    -- without a click. Invalid/expired saved keys stay on the UI manually.
+    local savedKey = (keyBox.Text or ""):match("^%s*(.-)%s*$") or ""
+    if savedKey ~= "" and not closed then
+        busy = true
+        setBusyUI()
+        setStatus("Checking saved key...")
+        task.spawn(function()
+            local okCheck, result = pcall(Junkie.check_key, savedKey)
+            if closed then return end
+            if okCheck and type(result) == "table" and result.valid then
+                busy = false
+                setStatus("Saved key detected - entering hub...")
+                tryLoad(true)
+            else
+                busy = false
+                setBusyUI()
+                if okCheck and type(result) == "table" and result.valid then
+                    setStatus("Enter your key, or press Get Free Key.")
+                elseif okCheck and type(result) == "table" then
+                    setErrorStatus(friendlyError(result.error), false)
+                else
+                    setStatus("Enter your key, or press Get Free Key.")
+                end
+            end
+        end)
+    end
 end)
