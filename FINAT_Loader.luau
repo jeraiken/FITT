@@ -2,10 +2,10 @@
 -- Deployment: upload THIS file to GitHub. Config.script_id below must match
 -- the dashboard script being served (normal build now, premium build later).
 -- The real hub code lives in the Junkie dashboard as Original Code.
--- This file only shows the key UI and calls the Junkie public SDK:
---   Junkie.check_key(key)   -> validate a reusable key
---   Junkie.get_key_link()   -> work.ink link for free users
---   Junkie.load_script()    -> download + run the protected hub code
+-- This file only shows the key UI. Key pre-check + free-key link use the
+-- Junkie SDK when reachable; the hub itself loads via the official public
+-- download loader (api.jnkie.com/.../download), which reads SCRIPT_KEY,
+-- POSTs it to the delivery endpoint and runs the protected hub code.
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -19,6 +19,11 @@ local JunkieConfig = {
     provider = "Fight in the Town",
     script_id = "1e11d85bf6546407b4f4758ef793c9d592b0bdd894d8dfa3be86a137c90a4ee7", -- public token of the dashboard script
 }
+
+-- Official Junkie public download loader for this script. It reads
+-- getgenv().SCRIPT_KEY, POSTs the key to the delivery endpoint, then
+-- loadstring-runs the protected hub code it receives.
+local DOWNLOAD_URL = "https://api.jnkie.com/api/v1/luascripts/public/" .. JunkieConfig.script_id .. "/download"
 
 -- true only if free keys are one-time: skip the check_key pre-check,
 -- the protected loader validates the key itself.
@@ -400,8 +405,9 @@ local function tryLoad(prechecked)
     task.spawn(function()
         local proceed = true
         if not Junkie then
-            setErrorStatus("Key service is not ready yet.", false)
-            proceed = false
+            -- SDK pre-check unreachable: load directly via the public
+            -- download loader (it validates the key server-side itself).
+            setStatus("Key pre-check unavailable - loading hub directly...")
         elseif not ONE_TIME_KEYS and not prechecked then
             setStatus("Checking key...")
             local ok, result = pcall(Junkie.check_key, key)
@@ -422,12 +428,22 @@ local function tryLoad(prechecked)
                 clearSavedKey()
             end
             getgenv().SCRIPT_KEY = key
-            local okLoad, errLoad = pcall(Junkie.load_script)
+            local okLoad, errLoad = pcall(function()
+                local fn = loadstring(game:HttpGet(DOWNLOAD_URL))
+                if type(fn) ~= "function" then error("download loader compile failed") end
+                fn()
+            end)
             if okLoad then
-                closeUI()
-                return
+                -- The download stub returns silently on network failure;
+                -- the hub registers FIAT_Farm when it actually starts.
+                task.wait(1)
+                if getgenv().FIAT_Farm ~= nil then
+                    closeUI()
+                    return
+                end
+                errLoad = "hub did not start (loader returned without running it)"
             end
-            warn("[777Hub] load_script failed:", errLoad)
+            warn("[777Hub] download loader failed:", errLoad)
             getgenv().SCRIPT_KEY = nil
             setErrorStatus("Failed to load hub. Check the key and try again.", true)
         end
@@ -489,11 +505,18 @@ task.spawn(function()
     if closed then return end
     if not ok or type(lib) ~= "table" then
         warn("[777Hub] SDK load failed:", lib)
-        setErrorStatus("Could not load the key service. Re-run the loader.", false)
         busy = false
         setBusyUI()
-        submitButton.Active = false
-        freeButton.Active = false
+        setStatus("Key pre-check unavailable - enter your key to load the hub directly.")
+        -- Saved key (e.g. right after a server hop): load straight away
+        -- via the download loader instead of waiting on the SDK.
+        local savedKey = (keyBox.Text or ""):match("^%s*(.-)%s*$") or ""
+        if savedKey ~= "" and not closed then
+            task.spawn(function()
+                task.wait(0.5)
+                if not closed then tryLoad() end
+            end)
+        end
         return
     end
     Junkie = lib
