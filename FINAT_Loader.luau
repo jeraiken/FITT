@@ -426,6 +426,23 @@ local function friendlyError(err)
     return ERROR_TEXT[tostring(err)] or "Key not accepted. Check it and try again."
 end
 
+-- Fetch text via the executor request API first (game:HttpGet is blocked
+-- for some hosts on some executors, which makes loadstring return nil).
+local function fetchText(url)
+    local req = (type(syn) == "table" and syn.request) or http_request or request
+    if type(req) == "function" then
+        local okReq, res = pcall(req, {Url = url, Method = "GET"})
+        if okReq and type(res) == "table" and type(res.Body) == "string" and #res.Body > 0 then
+            return res.Body
+        end
+    end
+    local okHttp, src = pcall(function() return game:HttpGet(url) end)
+    if okHttp and type(src) == "string" and #src > 0 then
+        return src
+    end
+    return nil
+end
+
 local function tryLoad(prechecked)
     if busy or closed then return end
     local key = (keyBox.Text or ""):match("^%s*(.-)%s*$") or ""
@@ -462,8 +479,12 @@ local function tryLoad(prechecked)
             end
             getgenv().SCRIPT_KEY = key
             local okLoad, errLoad = pcall(function()
-                local fn = loadstring(game:HttpGet(DOWNLOAD_URL))
-                if type(fn) ~= "function" then error("download loader compile failed") end
+                local src = fetchText(DOWNLOAD_URL)
+                if not src then error("download failed (empty response)") end
+                local compile = loadstring or (type(getgenv) == "function" and getgenv().loadstring)
+                if type(compile) ~= "function" then error("loadstring unavailable in this executor") end
+                local fn, compileErr = compile(src)
+                if type(fn) ~= "function" then error("download loader compile failed: " .. tostring(compileErr)) end
                 fn()
             end)
             if okLoad then
