@@ -293,10 +293,10 @@ end
 
 local function setBusyUI()
     submitButton.Active = not busy
-    freeButton.Active = not busy
+    freeButton.Active = true
     closeButton.Active = not busy
     submitButton.BackgroundTransparency = busy and 0.4 or 0
-    freeButton.BackgroundTransparency = busy and 0.4 or 0
+    freeButton.BackgroundTransparency = 0
 end
 
 local function closeUI()
@@ -619,39 +619,18 @@ local function startAutoEnterCountdown(savedKey, prechecked)
     end)
 end
 
+local DIRECT_KEY_URL = "https://jnkie.com/get-key/777hub"
+
 local function getFreeKey()
-    if busy or closed then return end
-    if not Junkie then
-        setErrorStatus("Key service is not ready yet.", false)
-        return
+    if closed then return end
+    linkBox.Visible = true
+    linkBox.Text = DIRECT_KEY_URL
+    if type(setclipboard) == "function" then
+        pcall(setclipboard, DIRECT_KEY_URL)
+        setStatus("Link copied! Choose a provider, then paste your key here.")
+    else
+        setStatus("Open the link below, choose a provider, then paste your key here.")
     end
-    busy = true
-    setBusyUI()
-    setStatus("Getting your free-key link...")
-    task.spawn(function()
-        local ok, link, err = pcall(Junkie.get_key_link)
-        if closed then return end
-        if not ok then
-            warn("[777Hub] get_key_link failed:", link)
-            setErrorStatus("Could not reach the key service. Try again.", false)
-        elseif link then
-            linkBox.Visible = true
-            linkBox.Text = tostring(link)
-            if type(setclipboard) == "function" then
-                pcall(function() setclipboard(tostring(link)) end)
-                setStatus("Link copied! Finish the steps on the page, then paste your key here.")
-            else
-                setStatus("Open the link below, finish the steps, then paste your key here.")
-            end
-        elseif err == "RATE_LIMITED" then
-            setErrorStatus("Too many requests. Wait a moment and try again.", false)
-        else
-            warn("[777Hub] get_key_link error:", err)
-            setErrorStatus("Could not create a key link. Try again.", false)
-        end
-        busy = false
-        setBusyUI()
-    end)
 end
 
 submitButton.Activated:Connect(tryLoad)
