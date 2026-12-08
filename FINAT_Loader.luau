@@ -488,6 +488,9 @@ local function deliveryLoad(key)
             if isSessionLimit and attempt <= 30 then
                 for secs = 20, 1, -1 do
                     if closed then return false, "cancelled" end
+                    -- A live hub in this client already holds the session;
+                    -- retrying only extends the lockout.
+                    if getgenv().FIAT_Farm ~= nil then return true, nil end
                     setStatus(string.format("Session limit (previous session ending) - retrying in %ds (attempt %d)...", secs, attempt))
                     task.wait(1)
                 end
@@ -520,6 +523,9 @@ end
 
 local function tryLoad(prechecked)
     if busy or closed then return end
+    -- Hub already running in this client (e.g. user re-runs the one-liner
+    -- after a hop): do not take a second session.
+    if getgenv().FIAT_Farm ~= nil then closeUI() return end
     local key = (keyBox.Text or ""):match("^%s*(.-)%s*$") or ""
     if key == "" then
         setErrorStatus("Please enter a key.", true)
