@@ -485,7 +485,7 @@ local function deliveryLoad(key)
             code = code or body
             msg = msg or body
             local isSessionLimit = code:find("J2_102", 1, true) ~= nil or msg:find("concurrent session", 1, true) ~= nil
-            if isSessionLimit and attempt <= 15 then
+            if isSessionLimit and attempt <= 30 then
                 for secs = 20, 1, -1 do
                     if closed then return false, "cancelled" end
                     setStatus(string.format("Session limit (previous session ending) - retrying in %ds (attempt %d)...", secs, attempt))
