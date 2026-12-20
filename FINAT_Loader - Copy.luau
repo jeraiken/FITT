@@ -14,10 +14,10 @@ local LocalPlayer = Players.LocalPlayer
 
 --// Config (public values from the Junkie dashboard, safe to publish)
 local JunkieConfig = {
-    service = 121901,
+    service = 125618,
     identifier = "1212017",
-    provider = "Fight in the Town",
-    script_id = "1e11d85bf6546407b4f4758ef793c9d592b0bdd894d8dfa3be86a137c90a4ee7", -- public token of the dashboard script
+    provider = "",
+    script_id = "50375", -- public token of the dashboard script
 }
 
 -- Official Junkie public download loader for this script. It reads
