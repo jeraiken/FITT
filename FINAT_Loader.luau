@@ -136,7 +136,7 @@ make("TextLabel", {
     TextXAlignment = Enum.TextXAlignment.Left,
 }, main)
 
-make("TextLabel", {
+local subtitleLabel = make("TextLabel", {
     Name = "Subtitle",
     Position = UDim2.fromOffset(0, 36),
     Size = UDim2.new(1, -40, 0, 20),
@@ -426,6 +426,20 @@ local function friendlyError(err)
     return ERROR_TEXT[tostring(err)] or "Key not accepted. Check it and try again."
 end
 
+-- Vault Farm is Premium-only in the hub; show the checked key's tier here.
+-- JD_TIER_NAME needs an updated backend; fall back to the is_premium flag.
+local function showTier(result)
+    if type(result) ~= "table" or not result.valid then return end
+    local name = tostring(result.JD_TIER_NAME or (result.is_premium and "Premium" or "Standard"))
+    if result.is_premium then
+        subtitleLabel.Text = "Fight in a Town  •  " .. name .. " key - all features"
+        subtitleLabel.TextColor3 = SUB_COLOR
+    else
+        subtitleLabel.Text = "Fight in a Town  •  " .. name .. " key - Vault Farm needs Premium"
+        subtitleLabel.TextColor3 = ERROR_COLOR
+    end
+end
+
 -- Fetch text via the executor request API first (game:HttpGet is blocked
 -- for some hosts on some executors, which makes loadstring return nil).
 local function fetchText(url)
@@ -549,6 +563,8 @@ local function tryLoad(prechecked)
             elseif type(result) ~= "table" or not result.valid then
                 setErrorStatus(friendlyError(result and result.error), true)
                 proceed = false
+            else
+                showTier(result)
             end
         end
         if proceed and not closed then
@@ -680,6 +696,7 @@ task.spawn(function()
             local okCheck, result = pcall(Junkie.check_key, savedKey)
             if closed then return end
             if okCheck and type(result) == "table" and result.valid then
+                showTier(result)
                 busy = false
                 setBusyUI()
                 if autoEnterOn then
